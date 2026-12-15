@@ -17,6 +17,7 @@ export type Entry = {
   estimated: boolean;
   project: Project;
 };
+export type Recur = "daily" | "weekly" | "monthly";
 export type Pending = {
   id: string;
   title: string;
@@ -24,6 +25,7 @@ export type Pending = {
   due_date: string | null;
   done: boolean;
   done_at: string | null;
+  recur: Recur | null;
   project: Project | null;
 };
 
@@ -49,13 +51,15 @@ function toProject(r: ProjectRow | null | undefined): Project | null {
 
 const PROJECT_COLS = "id,name,color,group_id,project_groups(name)";
 
-/** True once the v2 migration in supabase/schema.sql has been run. */
+/** True once supabase/schema.sql (v1–v3) has been run. Uses real selects: HEAD requests hide errors. */
 export async function schemaReady(): Promise<boolean> {
-  const a = await db().from("project_groups").select("id", { head: true, count: "exact" });
-  if (a.error) return false;
-  const b = await db().from("pending_tasks").select("id", { head: true, count: "exact" });
-  if (b.error) return false;
-  return true;
+  const checks = await Promise.all([
+    db().from("project_groups").select("id").limit(1),
+    db().from("projects").select("group_id").limit(1),
+    db().from("pending_tasks").select("id,recur").limit(1),
+    db().from("push_subscriptions").select("endpoint").limit(1),
+  ]);
+  return checks.every((c) => !c.error);
 }
 
 /** Sections with their active projects, in display order. */
@@ -81,41 +85,81 @@ export async function getGroups(): Promise<Group[]> {
   return groups;
 }
 
-/** month = "YYYY-MM" or "all". Pages through PostgREST's 1000-row cap. */
-export async function getEntries(month: string): Promise<Entry[]> {
-  const range = month === "all" ? null : monthRange(month);
+type EntryRow = {
+  id: string;
+  log_date: string;
+  task: string;
+  minutes: number;
+  estimated: boolean | null;
+  projects: unknown;
+};
+
+function toEntry(r: EntryRow): Entry {
+  const p = Array.isArray(r.projects) ? r.projects[0] : r.projects;
+  return {
+    id: r.id,
+    log_date: r.log_date,
+    task: r.task,
+    minutes: r.minutes,
+    estimated: !!r.estimated,
+    project: toProject(p as ProjectRow)!,
+  };
+}
+
+/** Entries between two dates inclusive (null = no bound). Pages through PostgREST's 1000-row cap. */
+export async function getEntriesRange(from: string | null, to: string | null): Promise<Entry[]> {
   const out: Entry[] = [];
   const size = 1000;
-  for (let from = 0; ; from += size) {
+  for (let start = 0; ; start += size) {
     let q = db()
       .from("time_entries")
       .select(`id,log_date,task,minutes,estimated,projects(${PROJECT_COLS})`)
       .order("log_date", { ascending: false })
       .order("created_at", { ascending: false })
-      .range(from, from + size - 1);
-    if (range) q = q.gte("log_date", range.from).lte("log_date", range.to);
+      .range(start, start + size - 1);
+    if (from) q = q.gte("log_date", from);
+    if (to) q = q.lte("log_date", to);
     const { data, error } = await q;
     if (error) throw new Error(error.message);
-    for (const r of data ?? []) {
-      const p = Array.isArray(r.projects) ? r.projects[0] : r.projects;
-      out.push({
-        id: r.id,
-        log_date: r.log_date,
-        task: r.task,
-        minutes: r.minutes,
-        estimated: !!r.estimated,
-        project: toProject(p as unknown as ProjectRow)!,
-      });
-    }
+    out.push(...(data ?? []).map((r) => toEntry(r as EntryRow)));
     if (!data || data.length < size) break;
   }
   return out;
 }
 
+/** month = "YYYY-MM" or "all". */
+export async function getEntries(month: string): Promise<Entry[]> {
+  const range = month === "all" ? null : monthRange(month);
+  return getEntriesRange(range?.from ?? null, range?.to ?? null);
+}
+
+/** Total minutes per day between two dates. */
+export async function getDayTotals(from: string, to: string): Promise<Map<string, number>> {
+  const { data, error } = await db().from("time_entries").select("log_date,minutes").gte("log_date", from).lte("log_date", to).limit(5000);
+  if (error) throw new Error(error.message);
+  const m = new Map<string, number>();
+  for (const r of data ?? []) m.set(r.log_date, (m.get(r.log_date) ?? 0) + r.minutes);
+  return m;
+}
+
+export type EntryFilter = { q?: string; section?: string; project?: string; from?: string; to?: string };
+
+export function filterEntries(entries: Entry[], f: EntryFilter): Entry[] {
+  const q = f.q?.toLowerCase();
+  return entries.filter(
+    (e) =>
+      (!q || e.task.toLowerCase().includes(q) || e.project.name.toLowerCase().includes(q)) &&
+      (!f.section || e.project.group_name === f.section) &&
+      (!f.project || e.project.id === f.project) &&
+      (!f.from || e.log_date >= f.from) &&
+      (!f.to || e.log_date <= f.to),
+  );
+}
+
 export async function getPending(): Promise<Pending[]> {
   const { data, error } = await db()
     .from("pending_tasks")
-    .select(`id,title,notes,due_date,done,done_at,projects(${PROJECT_COLS})`)
+    .select(`id,title,notes,due_date,done,done_at,recur,projects(${PROJECT_COLS})`)
     .order("due_date", { ascending: true, nullsFirst: false })
     .order("created_at", { ascending: false })
     .limit(1000);
@@ -129,6 +173,7 @@ export async function getPending(): Promise<Pending[]> {
       due_date: r.due_date,
       done: r.done,
       done_at: r.done_at,
+      recur: (r.recur as Recur | null) ?? null,
       project: toProject(p as unknown as ProjectRow | null),
     };
   });

@@ -21,7 +21,7 @@ export default function PendingBanner({
         {dueToday > 0 && <> · {dueToday} due today</>}
       </span>
       <span className="banner-actions">
-        <PendingNotifier open={open} overdue={overdue} />
+        <PendingNotifier open={open} />
         {showLink && <Link href="/?tab=pending" className="chip">Review</Link>}
       </span>
     </div>

@@ -21,6 +21,14 @@ export default function PendingForm({ groups }: { groups: Group[] }) {
         <label className="wide">Task<input name="title" placeholder="What still needs to be done?" maxLength={300} required /></label>
         <label>Project<ProjectSelect groups={groups} required={false} placeholder="No project" /></label>
         <label>Due date<input type="date" name="due_date" /></label>
+        <label>Repeat
+            <select name="recur" defaultValue="">
+              <option value="">Does not repeat</option>
+              <option value="daily">Daily</option>
+              <option value="weekly">Weekly</option>
+              <option value="monthly">Monthly</option>
+            </select>
+          </label>
         <label className="wide">Notes<input name="notes" placeholder="Optional details" maxLength={1000} /></label>
       </div>
       <div className="row">

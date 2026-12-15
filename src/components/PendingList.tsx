@@ -1,6 +1,6 @@
-import { deletePending, setPendingDone, updatePending } from "@/app/actions";
+import { completeAndLog, deletePending, setPendingDone, updatePending } from "@/app/actions";
 import type { Group, Pending } from "@/lib/data";
-import { daysUntil, fmtDate } from "@/lib/time";
+import { daysUntil, fmtDate, todayISO } from "@/lib/time";
 import ProjectSelect from "./ProjectSelect";
 
 function dueLabel(due: string | null) {
@@ -28,6 +28,7 @@ function Item({ t, groups }: { t: Pending; groups: Group[] }) {
           <strong>{t.title}</strong>
           <span className="muted">
             {t.project ? `${t.project.name} · ${t.project.group_name}` : "No project"}
+            {t.recur && ` · ↻ ${t.recur}`}
             {t.notes && ` — ${t.notes}`}
           </span>
         </div>
@@ -43,6 +44,19 @@ function Item({ t, groups }: { t: Pending; groups: Group[] }) {
           </form>
         </span>
       </div>
+      {!t.done && (
+        <details className="edit">
+          <summary>✓ Done &amp; log time</summary>
+          <form action={completeAndLog} className="grid edit-grid">
+            <input type="hidden" name="id" value={t.id} />
+            <label>Date<input type="date" name="date" defaultValue={todayISO()} required /></label>
+            <label>Project<ProjectSelect groups={groups} defaultValue={t.project?.id ?? ""} /></label>
+            <label>Hours<input type="number" name="hours" min={0} max={24} defaultValue={0} /></label>
+            <label>Minutes<input type="number" name="minutes" min={0} max={59} defaultValue={30} /></label>
+            <div><button className="primary">Mark done &amp; add to log</button></div>
+          </form>
+        </details>
+      )}
       <details className="edit">
         <summary>Edit</summary>
         <form action={updatePending} className="grid edit-grid">
@@ -50,6 +64,14 @@ function Item({ t, groups }: { t: Pending; groups: Group[] }) {
           <label className="wide">Task<input name="title" defaultValue={t.title} maxLength={300} required /></label>
           <label>Project<ProjectSelect groups={groups} required={false} placeholder="No project" defaultValue={t.project?.id ?? ""} /></label>
           <label>Due date<input type="date" name="due_date" defaultValue={t.due_date ?? ""} /></label>
+          <label>Repeat
+            <select name="recur" defaultValue={t.recur ?? ""}>
+              <option value="">Does not repeat</option>
+              <option value="daily">Daily</option>
+              <option value="weekly">Weekly</option>
+              <option value="monthly">Monthly</option>
+            </select>
+          </label>
           <label className="wide">Notes<input name="notes" defaultValue={t.notes} maxLength={1000} /></label>
           <div><button className="primary">Save changes</button></div>
         </form>

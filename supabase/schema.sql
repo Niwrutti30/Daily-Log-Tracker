@@ -119,3 +119,18 @@ where p.group_id is null and g.name = case
   when p.name = 'WordPress' then 'WordPress'
   else 'General'
 end;
+
+-- =====================================================================
+-- v3: recurring pending tasks + push-notification subscriptions.
+-- =====================================================================
+alter table public.pending_tasks add column if not exists recur text
+  check (recur in ('daily','weekly','monthly'));
+
+create table if not exists public.push_subscriptions (
+  endpoint   text primary key,
+  p256dh     text not null,
+  auth       text not null,
+  created_at timestamptz not null default now()
+);
+alter table public.push_subscriptions enable row level security;
+grant all on public.push_subscriptions to service_role;

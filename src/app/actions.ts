@@ -3,7 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { endAdminSession, isAdmin, pinMatches, startAdminSession } from "@/lib/auth";
 import { db } from "@/lib/supabase";
-import { pickColor } from "@/lib/data";
+import { pickColor, type Recur } from "@/lib/data";
+import { parseQuick } from "@/lib/quick";
+import { addDays, addMonths, isISODate, todayISO } from "@/lib/time";
+import { sendToAll } from "@/lib/push";
 
 export type FormState = { ok: boolean; message: string };
 
@@ -22,6 +25,10 @@ const uuid = (f: FormData, k: string) => {
 function minutesFrom(f: FormData) {
   return Math.round(Number(f.get("hours") || 0) * 60 + Number(f.get("minutes") || 0));
 }
+const recurOf = (f: FormData): Recur | null => {
+  const v = str(f, "recur", 10);
+  return v === "daily" || v === "weekly" || v === "monthly" ? v : null;
+};
 const refresh = () => revalidatePath("/", "layout");
 
 export async function login(_: FormState, form: FormData): Promise<FormState> {
@@ -191,6 +198,7 @@ export async function addPending(_: FormState, form: FormData): Promise<FormStat
     notes: str(form, "notes", 1000),
     project_id: uuid(form, "project_id") || null,
     due_date: due || null,
+    recur: recurOf(form),
   });
   if (error) return { ok: false, message: error.message };
   refresh();
@@ -210,20 +218,59 @@ export async function updatePending(form: FormData) {
       notes: str(form, "notes", 1000),
       project_id: uuid(form, "project_id") || null,
       due_date: due || null,
+      recur: recurOf(form),
     })
     .eq("id", id);
   refresh();
+}
+
+/** Next due date for a recurring task: advance from its due date until it is after today. */
+function nextDue(due: string | null, recur: Recur) {
+  const today = todayISO();
+  let d = due ?? today;
+  const step = (x: string) => (recur === "daily" ? addDays(x, 1) : recur === "weekly" ? addDays(x, 7) : addMonths(x, 1));
+  do d = step(d);
+  while (d <= today);
+  return d;
+}
+
+async function completeTask(id: string, done: boolean) {
+  const { data: t } = await db().from("pending_tasks").select("title,notes,project_id,due_date,recur,done").eq("id", id).single();
+  if (!t) return;
+  await db().from("pending_tasks").update({ done, done_at: done ? new Date().toISOString() : null }).eq("id", id);
+  // Finishing a recurring task schedules the next one (once).
+  if (done && !t.done && t.recur) {
+    await db().from("pending_tasks").insert({
+      title: t.title,
+      notes: t.notes,
+      project_id: t.project_id,
+      due_date: nextDue(t.due_date, t.recur as Recur),
+      recur: t.recur,
+    });
+  }
 }
 
 export async function setPendingDone(form: FormData) {
   await requireAdmin();
   const id = uuid(form, "id");
   if (!id) return;
-  const done = form.get("done") === "true";
-  await db()
-    .from("pending_tasks")
-    .update({ done, done_at: done ? new Date().toISOString() : null })
-    .eq("id", id);
+  await completeTask(id, form.get("done") === "true");
+  refresh();
+}
+
+/** Marks a pending task done and logs the time spent as a daily entry. */
+export async function completeAndLog(form: FormData) {
+  await requireAdmin();
+  const id = uuid(form, "id");
+  const projectId = uuid(form, "project_id");
+  const minutes = minutesFrom(form);
+  const date = str(form, "date", 10);
+  if (!id || !projectId || !isISODate(date) || minutes < 1 || minutes > 1440) return;
+  const { data: t } = await db().from("pending_tasks").select("title").eq("id", id).single();
+  if (!t) return;
+  const ins = await db().from("time_entries").insert({ log_date: date, project_id: projectId, task: t.title.slice(0, 500), minutes });
+  if (ins.error) return;
+  await completeTask(id, true);
   refresh();
 }
 
@@ -233,4 +280,59 @@ export async function deletePending(form: FormData) {
   if (!id) return;
   await db().from("pending_tasks").delete().eq("id", id);
   refresh();
+}
+
+/* ---------- quick add, copy yesterday ---------- */
+
+export async function quickAdd(_: FormState, form: FormData): Promise<FormState> {
+  await requireAdmin();
+  const { data } = await db().from("projects").select("id,name").eq("is_active", true);
+  const r = parseQuick(str(form, "text", 600), data ?? []);
+  if (!r.ok) return { ok: false, message: r.message };
+  const { error } = await db()
+    .from("time_entries")
+    .insert({ log_date: todayISO(), project_id: r.projectId, task: r.task, minutes: r.minutes });
+  if (error) return { ok: false, message: error.message };
+  refresh();
+  return { ok: true, message: "Logged for today." };
+}
+
+export async function copyLastDay(): Promise<FormState> {
+  await requireAdmin();
+  const today = todayISO();
+  const last = await db().from("time_entries").select("log_date").lt("log_date", today).order("log_date", { ascending: false }).limit(1).maybeSingle();
+  if (!last.data) return { ok: false, message: "No earlier entries to copy." };
+  const { data: rows } = await db().from("time_entries").select("project_id,task,minutes").eq("log_date", last.data.log_date);
+  if (!rows?.length) return { ok: false, message: "Nothing to copy." };
+  const { error } = await db()
+    .from("time_entries")
+    .insert(rows.map((r) => ({ log_date: today, project_id: r.project_id, task: r.task, minutes: r.minutes })));
+  if (error) return { ok: false, message: error.message };
+  refresh();
+  return { ok: true, message: `Copied ${rows.length} entr${rows.length === 1 ? "y" : "ies"} from ${last.data.log_date}.` };
+}
+
+/* ---------- push reminders ---------- */
+
+export async function saveSubscription(sub: { endpoint: string; keys: { p256dh: string; auth: string } }): Promise<FormState> {
+  await requireAdmin();
+  if (!sub?.endpoint?.startsWith("https://") || !sub.keys?.p256dh || !sub.keys?.auth) return { ok: false, message: "Invalid subscription." };
+  const { error } = await db()
+    .from("push_subscriptions")
+    .upsert({ endpoint: sub.endpoint, p256dh: sub.keys.p256dh, auth: sub.keys.auth }, { onConflict: "endpoint" });
+  if (error) return { ok: false, message: error.message };
+  return { ok: true, message: "Reminders enabled on this device." };
+}
+
+export async function removeSubscription(endpoint: string): Promise<FormState> {
+  await requireAdmin();
+  await db().from("push_subscriptions").delete().eq("endpoint", endpoint);
+  return { ok: true, message: "Reminders turned off on this device." };
+}
+
+export async function sendTestPush(): Promise<FormState> {
+  await requireAdmin();
+  const r = await sendToAll({ title: "Daily Log", body: "Test reminder — notifications are working.", url: "/", tag: "test" });
+  if (r.error) return { ok: false, message: r.error };
+  return r.sent > 0 ? { ok: true, message: `Sent to ${r.sent} device(s).` } : { ok: false, message: "No device subscribed yet." };
 }
