@@ -3,7 +3,6 @@ import Link from "next/link";
 const TABS = [
   { key: "log", label: "Daily Log" },
   { key: "pending", label: "Pending" },
-  { key: "best", label: "⭐ Best of the Best" },
   { key: "projects", label: "Projects" },
 ] as const;
 

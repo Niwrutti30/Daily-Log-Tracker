@@ -149,7 +149,7 @@ export async function addEntry(_: FormState, form: FormData): Promise<FormState>
 
   const { error } = await db()
     .from("time_entries")
-    .insert({ log_date: date, project_id: projectId, task, minutes, best: form.get("best") === "on" });
+    .insert({ log_date: date, project_id: projectId, task, minutes });
   if (error) return { ok: false, message: error.message };
 
   refresh();
@@ -165,7 +165,7 @@ export async function updateEntry(form: FormData) {
   if (!id || !DATE.test(date) || !projectId || minutes < 1 || minutes > 1440) return;
   await db()
     .from("time_entries")
-    .update({ log_date: date, project_id: projectId, task: str(form, "task"), minutes, estimated: false, best: form.get("best") === "on" })
+    .update({ log_date: date, project_id: projectId, task: str(form, "task"), minutes, estimated: false })
     .eq("id", id);
   refresh();
 }
@@ -175,14 +175,6 @@ export async function deleteEntry(form: FormData) {
   const id = uuid(form, "id");
   if (!id) return;
   await db().from("time_entries").delete().eq("id", id);
-  refresh();
-}
-
-export async function toggleBestEntry(form: FormData) {
-  await requireAdmin();
-  const id = uuid(form, "id");
-  if (!id) return;
-  await db().from("time_entries").update({ best: form.get("best") !== "true" }).eq("id", id);
   refresh();
 }
 
@@ -199,7 +191,6 @@ export async function addPending(_: FormState, form: FormData): Promise<FormStat
     notes: str(form, "notes", 1000),
     project_id: uuid(form, "project_id") || null,
     due_date: due || null,
-    best: form.get("best") === "on",
   });
   if (error) return { ok: false, message: error.message };
   refresh();
@@ -219,7 +210,6 @@ export async function updatePending(form: FormData) {
       notes: str(form, "notes", 1000),
       project_id: uuid(form, "project_id") || null,
       due_date: due || null,
-      best: form.get("best") === "on",
     })
     .eq("id", id);
   refresh();
@@ -234,14 +224,6 @@ export async function setPendingDone(form: FormData) {
     .from("pending_tasks")
     .update({ done, done_at: done ? new Date().toISOString() : null })
     .eq("id", id);
-  refresh();
-}
-
-export async function toggleBestPending(form: FormData) {
-  await requireAdmin();
-  const id = uuid(form, "id");
-  if (!id) return;
-  await db().from("pending_tasks").update({ best: form.get("best") !== "true" }).eq("id", id);
   refresh();
 }
 

@@ -1,4 +1,4 @@
-import { deletePending, setPendingDone, toggleBestPending, updatePending } from "@/app/actions";
+import { deletePending, setPendingDone, updatePending } from "@/app/actions";
 import type { Group, Pending } from "@/lib/data";
 import { daysUntil, fmtDate } from "@/lib/time";
 import ProjectSelect from "./ProjectSelect";
@@ -25,7 +25,7 @@ function Item({ t, groups }: { t: Pending; groups: Group[] }) {
           </button>
         </form>
         <div className="ptitle">
-          <strong>{t.best && "⭐ "}{t.title}</strong>
+          <strong>{t.title}</strong>
           <span className="muted">
             {t.project ? `${t.project.name} · ${t.project.group_name}` : "No project"}
             {t.notes && ` — ${t.notes}`}
@@ -37,11 +37,6 @@ function Item({ t, groups }: { t: Pending; groups: Group[] }) {
           <span className="pill">Done {t.done_at ? fmtDate(t.done_at.slice(0, 10)) : ""}</span>
         )}
         <span className="actions">
-          <form action={toggleBestPending}>
-            <input type="hidden" name="id" value={t.id} />
-            <input type="hidden" name="best" value={String(t.best)} />
-            <button className="icon star" aria-label="Toggle Best of the Best" title="Best of the Best">{t.best ? "★" : "☆"}</button>
-          </form>
           <form action={deletePending}>
             <input type="hidden" name="id" value={t.id} />
             <button className="icon danger" aria-label="Delete task" title="Delete">🗑</button>
@@ -56,7 +51,6 @@ function Item({ t, groups }: { t: Pending; groups: Group[] }) {
           <label>Project<ProjectSelect groups={groups} required={false} placeholder="No project" defaultValue={t.project?.id ?? ""} /></label>
           <label>Due date<input type="date" name="due_date" defaultValue={t.due_date ?? ""} /></label>
           <label className="wide">Notes<input name="notes" defaultValue={t.notes} maxLength={1000} /></label>
-          <label className="check"><input type="checkbox" name="best" defaultChecked={t.best} /> ⭐ Best of the Best</label>
           <div><button className="primary">Save changes</button></div>
         </form>
       </details>

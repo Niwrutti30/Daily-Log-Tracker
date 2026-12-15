@@ -51,7 +51,7 @@ grant all on public.projects, public.time_entries to service_role;
 alter table public.time_entries add column if not exists estimated boolean not null default false;
 
 -- =====================================================================
--- v2: sections (project groups), pending tasks, "Best of the Best".
+-- v2: sections (project groups), pending tasks.
 -- Safe to re-run. Run this whole file again in Supabase > SQL Editor.
 -- =====================================================================
 
@@ -64,7 +64,6 @@ create table if not exists public.project_groups (
 );
 
 alter table public.projects     add column if not exists group_id uuid references public.project_groups(id) on delete set null;
-alter table public.time_entries add column if not exists best boolean not null default false;
 
 create table if not exists public.pending_tasks (
   id         uuid primary key default gen_random_uuid(),
@@ -74,7 +73,6 @@ create table if not exists public.pending_tasks (
   due_date   date,
   done       boolean not null default false,
   done_at    timestamptz,
-  best       boolean not null default false,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );

@@ -15,7 +15,6 @@ export type Entry = {
   task: string;
   minutes: number;
   estimated: boolean;
-  best: boolean;
   project: Project;
 };
 export type Pending = {
@@ -25,7 +24,6 @@ export type Pending = {
   due_date: string | null;
   done: boolean;
   done_at: string | null;
-  best: boolean;
   project: Project | null;
 };
 
@@ -57,8 +55,7 @@ export async function schemaReady(): Promise<boolean> {
   if (a.error) return false;
   const b = await db().from("pending_tasks").select("id", { head: true, count: "exact" });
   if (b.error) return false;
-  const c = await db().from("time_entries").select("best", { head: true, count: "exact" });
-  return !c.error;
+  return true;
 }
 
 /** Sections with their active projects, in display order. */
@@ -92,7 +89,7 @@ export async function getEntries(month: string): Promise<Entry[]> {
   for (let from = 0; ; from += size) {
     let q = db()
       .from("time_entries")
-      .select(`id,log_date,task,minutes,estimated,best,projects(${PROJECT_COLS})`)
+      .select(`id,log_date,task,minutes,estimated,projects(${PROJECT_COLS})`)
       .order("log_date", { ascending: false })
       .order("created_at", { ascending: false })
       .range(from, from + size - 1);
@@ -107,7 +104,6 @@ export async function getEntries(month: string): Promise<Entry[]> {
         task: r.task,
         minutes: r.minutes,
         estimated: !!r.estimated,
-        best: !!r.best,
         project: toProject(p as unknown as ProjectRow)!,
       });
     }
@@ -116,32 +112,10 @@ export async function getEntries(month: string): Promise<Entry[]> {
   return out;
 }
 
-export async function getBestEntries(): Promise<Entry[]> {
-  const { data, error } = await db()
-    .from("time_entries")
-    .select(`id,log_date,task,minutes,estimated,best,projects(${PROJECT_COLS})`)
-    .eq("best", true)
-    .order("log_date", { ascending: false })
-    .limit(500);
-  if (error) throw new Error(error.message);
-  return (data ?? []).map((r) => {
-    const p = Array.isArray(r.projects) ? r.projects[0] : r.projects;
-    return {
-      id: r.id,
-      log_date: r.log_date,
-      task: r.task,
-      minutes: r.minutes,
-      estimated: !!r.estimated,
-      best: true,
-      project: toProject(p as unknown as ProjectRow)!,
-    };
-  });
-}
-
 export async function getPending(): Promise<Pending[]> {
   const { data, error } = await db()
     .from("pending_tasks")
-    .select(`id,title,notes,due_date,done,done_at,best,projects(${PROJECT_COLS})`)
+    .select(`id,title,notes,due_date,done,done_at,projects(${PROJECT_COLS})`)
     .order("due_date", { ascending: true, nullsFirst: false })
     .order("created_at", { ascending: false })
     .limit(1000);
@@ -155,7 +129,6 @@ export async function getPending(): Promise<Pending[]> {
       due_date: r.due_date,
       done: r.done,
       done_at: r.done_at,
-      best: !!r.best,
       project: toProject(p as unknown as ProjectRow | null),
     };
   });

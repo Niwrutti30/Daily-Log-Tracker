@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { headers } from "next/headers";
 import { isAdmin } from "@/lib/auth";
-import { countOpenPending, getBestEntries, getEntries, getGroups, getPending, schemaReady } from "@/lib/data";
+import { countOpenPending, getEntries, getGroups, getPending, schemaReady } from "@/lib/data";
 import { currentMonth, monthRange, todayISO } from "@/lib/time";
 import { logout } from "./actions";
 import LoginForm from "@/components/LoginForm";
@@ -24,7 +24,7 @@ export default function Home({ searchParams }: { searchParams: SP }) {
       <header className="top">
         <div>
           <h1>Daily Log</h1>
-          <p className="subtitle">Track your time, tasks and best work</p>
+          <p className="subtitle">Track your time, tasks and projects</p>
         </div>
       </header>
       <Suspense fallback={<div className="glass">Loading…</div>}>
@@ -42,7 +42,7 @@ async function Admin({ searchParams }: { searchParams: SP }) {
       <div className="glass">
         <h2>One-time database update needed</h2>
         <p>
-          This version adds sections, pending tasks and “Best of the Best”. Open{" "}
+          This version adds sections and pending tasks. Open{" "}
           <strong>Supabase → SQL Editor</strong>, paste the contents of <code>supabase/schema.sql</code> and
           click <strong>Run</strong> (it is safe to run more than once). Then refresh this page.
         </p>
@@ -79,7 +79,6 @@ async function Admin({ searchParams }: { searchParams: SP }) {
 
       {tab === "log" && <LogTab groups={groups} month={month} />}
       {tab === "pending" && <PendingTab groups={groups} />}
-      {tab === "best" && <BestTab groups={groups} />}
       {tab === "projects" && <ProjectsManager groups={groups} />}
     </>
   );
@@ -103,20 +102,6 @@ async function PendingTab({ groups }: { groups: Awaited<ReturnType<typeof getGro
     <>
       <PendingForm groups={groups} />
       <PendingList tasks={tasks} groups={groups} />
-    </>
-  );
-}
-
-async function BestTab({ groups }: { groups: Awaited<ReturnType<typeof getGroups>> }) {
-  const [entries, tasks] = await Promise.all([getBestEntries(), getPending()]);
-  const best = tasks.filter((t) => t.best);
-  return (
-    <>
-      <p className="muted">Star ☆ any daily entry or pending task to feature it here.</p>
-      <LogList entries={entries} readOnly={false} groups={groups} title="⭐ Best daily work" />
-      <section>
-        <PendingList tasks={best} groups={groups} />
-      </section>
     </>
   );
 }

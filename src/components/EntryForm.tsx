@@ -70,9 +70,6 @@ export default function EntryForm({ groups, today }: { groups: Group[]; today: s
       </div>
       <div className="row">
         <button className="primary" disabled={pending}>{pending ? "Saving…" : "Add entry"}</button>
-        <label className="check">
-          <input type="checkbox" name="best" /> ⭐ Best of the Best
-        </label>
         {state.message && (
           <span className={state.ok ? "ok" : "error"} role="status">{state.message}</span>
         )}

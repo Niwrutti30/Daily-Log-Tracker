@@ -25,7 +25,6 @@ export default function PendingForm({ groups }: { groups: Group[] }) {
       </div>
       <div className="row">
         <button className="primary" disabled={pending}>{pending ? "Saving…" : "Add pending task"}</button>
-        <label className="check"><input type="checkbox" name="best" /> ⭐ Best of the Best</label>
         {state.message && <span className={state.ok ? "ok" : "error"} role="status">{state.message}</span>}
       </div>
     </form>
