@@ -32,7 +32,7 @@ body {
   background-attachment: fixed;
 }
 
-.shell { max-width: 64rem; margin: 0 auto; padding: 2rem 1rem 4rem; display: grid; gap: 1.25rem; }
+.shell { max-width: 72rem; margin: 0 auto; padding: 2rem 1rem 4rem; display: grid; gap: 1.25rem; }
 .top { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
 h1 { margin: 0; font-size: clamp(2.2rem, 5vw, 3rem); font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; color: #fff; text-shadow: 0 2px 18px rgba(124, 156, 255, 0.55); }
 .subtitle { margin: 0.35rem 0 0; font-size: 1rem; color: #c9d4ff; }
@@ -206,3 +206,18 @@ button.icon.danger:hover { color: var(--err); }
 .sections .bars { margin: 0.6rem 0 0.4rem 1.2rem; }
 
 code { background: rgba(255, 255, 255, 0.12); padding: 0.1rem 0.35rem; border-radius: 0.35rem; }
+
+/* Log time form: aligned 12-column grid */
+.lbl { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; min-height: 1.2rem; }
+.logform { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 1rem; align-items: end; }
+.logform > label { min-width: 0; }
+.f-date { grid-column: span 3; }
+.f-proj { grid-column: span 5; }
+.f-proj.wide-proj { grid-column: span 9; }
+.f-sec { grid-column: span 4; }
+.f-task { grid-column: span 8; }
+.f-h, .f-m { grid-column: span 2; }
+@media (max-width: 48rem) {
+  .logform > label { grid-column: 1 / -1 !important; }
+  .logform > label.f-h, .logform > label.f-m { grid-column: span 6 !important; }
+}

@@ -19,31 +19,35 @@ export default function EntryForm({ groups, today }: { groups: Group[]; today: s
     }
   }, [state]);
 
+  const general = groups.find((g) => g.name === "General")?.id ?? "";
+
   return (
     <form action={action} className="glass entry-form">
       <h2>Log time</h2>
-      <div className="grid">
-        <label>
-          Date
+      <div className="logform">
+        <label className="f-date">
+          <span className="lbl">Date</span>
           <input type="date" name="date" defaultValue={today} required />
         </label>
 
-        <label>
-          Project
+        <label className={isNew ? "f-proj" : "f-proj wide-proj"}>
+          <span className="lbl">
+            <span>{isNew ? "New project name" : "Project"}</span>
+            <button type="button" className="link" onClick={() => setIsNew((v) => !v)}>
+              {isNew ? "← Choose existing" : "+ New project"}
+            </button>
+          </span>
           {isNew ? (
-            <input name="new_project" placeholder="New project name" maxLength={80} required />
+            <input name="new_project" placeholder="e.g. Acme Redesign" maxLength={80} required autoFocus />
           ) : (
             <ProjectSelect groups={groups} />
           )}
-          <button type="button" className="link" onClick={() => setIsNew((v) => !v)}>
-            {isNew ? "← Choose existing project" : "+ New project"}
-          </button>
         </label>
 
         {isNew && (
-          <label>
-            Section
-            <select name="new_group_id" defaultValue={groups.find((g) => g.name === "General")?.id ?? ""}>
+          <label className="f-sec">
+            <span className="lbl">Add to section</span>
+            <select name="new_group_id" defaultValue={general}>
               {groups.filter((g) => g.id).map((g) => (
                 <option key={g.id} value={g.id}>{g.name}</option>
               ))}
@@ -51,17 +55,16 @@ export default function EntryForm({ groups, today }: { groups: Group[]; today: s
           </label>
         )}
 
-        <label className="wide">
-          What did you work on?
+        <label className="f-task">
+          <span className="lbl">What did you work on?</span>
           <input ref={taskRef} name="task" placeholder="e.g. Built SLS printer page banner" maxLength={500} />
         </label>
-
-        <label>
-          Hours
+        <label className="f-h">
+          <span className="lbl">Hours</span>
           <input type="number" name="hours" min={0} max={24} defaultValue={0} />
         </label>
-        <label>
-          Minutes
+        <label className="f-m">
+          <span className="lbl">Minutes</span>
           <input type="number" name="minutes" min={0} max={59} step={5} defaultValue={30} />
         </label>
       </div>
