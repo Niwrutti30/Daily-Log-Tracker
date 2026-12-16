@@ -7,12 +7,15 @@ export function pushConfigured() {
   return !!(process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY);
 }
 
+// Env vars pasted into dashboards often carry stray spaces, line breaks or quotes.
+const clean = (v: string | undefined) => (v ?? "").replace(/^[\s"']+|[\s"']+$/g, "");
+
 function setup() {
   if (configured) return;
   webpush.setVapidDetails(
-    process.env.VAPID_SUBJECT || "mailto:admin@example.com",
-    process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!,
-    process.env.VAPID_PRIVATE_KEY!,
+    clean(process.env.VAPID_SUBJECT) || "mailto:admin@example.com",
+    clean(process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY).replace(/\s/g, ""),
+    clean(process.env.VAPID_PRIVATE_KEY).replace(/\s/g, ""),
   );
   configured = true;
 }
@@ -20,7 +23,11 @@ function setup() {
 /** Sends to every saved browser; prunes subscriptions the push service says are gone. */
 export async function sendToAll(payload: { title: string; body: string; url: string; tag?: string }) {
   if (!pushConfigured()) return { sent: 0, removed: 0, failed: 0, error: "Push keys are not configured." };
-  setup();
+  try {
+    setup();
+  } catch (e) {
+    return { sent: 0, removed: 0, failed: 0, error: `Push keys are invalid: ${e instanceof Error ? e.message : String(e)}` };
+  }
   const { data } = await db().from("push_subscriptions").select("endpoint,p256dh,auth");
   let sent = 0;
   let removed = 0;
