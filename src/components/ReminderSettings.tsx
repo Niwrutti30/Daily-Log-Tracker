@@ -9,7 +9,9 @@ function b64ToUint8(b64: string) {
   return Uint8Array.from(raw, (c) => c.charCodeAt(0));
 }
 
-export default function ReminderSettings({ publicKey }: { publicKey: string }) {
+export default function ReminderSettings({ publicKey: rawKey }: { publicKey: string }) {
+  // Tolerate stray whitespace or quotes pasted into the env var.
+  const publicKey = rawKey.replace(/[\s"']/g, "");
   const [state, setState] = useState<"loading" | "unsupported" | "off" | "on" | "blocked">("loading");
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
@@ -28,6 +30,10 @@ export default function ReminderSettings({ publicKey }: { publicKey: string }) {
     setBusy(true);
     setMsg("");
     try {
+      if (!/^[A-Za-z0-9_-]{80,100}$/.test(publicKey)) {
+        setMsg(`The push key set on the server looks wrong (${publicKey.length} characters, expected 87). Re-paste NEXT_PUBLIC_VAPID_PUBLIC_KEY in Vercel and redeploy.`);
+        return;
+      }
       const perm = await Notification.requestPermission();
       if (perm !== "granted") {
         setState(perm === "denied" ? "blocked" : "off");
